@@ -168,8 +168,10 @@ RUN ln -s /usr/lib/libturbojpeg.so
 RUN addgroup --system cantaloupe --gid $CANTALOUPE_GID \
   && adduser --system cantaloupe --ingroup cantaloupe --uid $CANTALOUPE_UID
 
-# Copy ImageMagick policy
-COPY --link imagemagick_policy.xml /etc/ImageMagick-7/policy.xml
+# Copy ImageMagick policy. Ubuntu noble packages ImageMagick 6, which reads
+# /etc/ImageMagick-6/policy.xml; the IM7 path is never read (test/smoke.sh checks
+# that the policy limits apply).
+COPY --link imagemagick_policy.xml /etc/ImageMagick-6/policy.xml
 
 USER cantaloupe
 
