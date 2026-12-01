@@ -39,6 +39,16 @@ echo "ok: GET / 200"
 # Create a source JPEG with the image's own ImageMagick.
 docker exec -u 0 "$NAME" sh -c 'mkdir -p /tmp/images && (convert -size 400x300 gradient:red-blue /tmp/images/test.jpg || magick -size 400x300 gradient:red-blue /tmp/images/test.jpg)'
 
+# The ImageMagick policy must apply: width is capped at 16KP, so a 15000px
+# canvas works and a 17000px one is refused. Without the policy both succeed.
+docker exec -u 0 "$NAME" sh -c '(convert -size 15000x10 xc:white /tmp/policy-ok.png || magick -size 15000x10 xc:white /tmp/policy-ok.png)' >/dev/null 2>&1 \
+  || { echo "FAIL: 15000px canvas refused; ImageMagick not working" >&2; exit 1; }
+if docker exec -u 0 "$NAME" sh -c '(convert -size 17000x10 xc:white /tmp/policy-big.png || magick -size 17000x10 xc:white /tmp/policy-big.png)' >/dev/null 2>&1; then
+  echo "FAIL: 17000px canvas allowed; ImageMagick policy not applied" >&2
+  exit 1
+fi
+echo "ok: ImageMagick policy applied"
+
 info="$(curl -sf "http://localhost:${PORT}/iiif/2/test.jpg/info.json")"
 echo "$info" | grep -q '"width" *: *400' || { echo "FAIL: info.json missing/incorrect: $info" >&2; exit 1; }
 echo "ok: info.json served"
