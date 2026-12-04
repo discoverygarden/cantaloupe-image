@@ -215,11 +215,21 @@ CMD ["./entrypoint.sh"]
 # Package manifest: prints every installed package to the build log as
 #   DGI-PKG <arch> <type> <name> <version>
 # so security checks can read versions from the image build's job log.
+# deb lines add the source package and source version, apk lines the origin
+# (CVE databases index distro packages by source name); a jar whose file name
+# has no version adds Implementation-Version/Bundle-Version from its manifest.
 # Keep this as the last step of the final stage.
 # --------------------------------------
 RUN a=$(uname -m); \
-  dpkg-query -W -f='${Package} ${Version}\n' | sed "s/^/DGI-PKG $a deb /"; \
-  find / -xdev -name '*.jar' 2>/dev/null | sed "s/^/DGI-PKG $a jar /"; \
+  dpkg-query -W -f='${Package} ${Version} ${source:Package} ${source:Version}\n' | sed "s/^/DGI-PKG $a deb /"; \
+  find / -xdev -name '*.jar' 2>/dev/null | while read -r f; do \
+    v=; case "${f##*/}" in *-[0-9]*.jar) ;; *) v=$( ( \
+      unzip -p "$f" META-INF/MANIFEST.MF || /tmp/dgi-bb/busybox unzip -p "$f" META-INF/MANIFEST.MF || \
+      python3 -c 'import sys, zipfile; sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read("META-INF/MANIFEST.MF").decode("latin-1"))' "$f" || \
+      (d=$(mktemp -d) && cd "$d" && jar xf "$f" META-INF/MANIFEST.MF && cat META-INF/MANIFEST.MF; rm -rf "$d") \
+      ) 2>/dev/null | tr -d '\r' | awk -F': *' '$1 == "Implementation-Version" && i == "" {i = $2} $1 == "Bundle-Version" && b == "" {b = $2} END {v = (i != "" ? i : b); split(v, t, " "); print t[1]}' );; esac; \
+    echo "DGI-PKG $a jar $f${v:+ $v}"; \
+  done; \
   j=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}; \
   [ -f "$j/release" ] && (. "$j/release"; echo "DGI-PKG $a jdk $j ${JAVA_RUNTIME_VERSION:-$JAVA_VERSION} $(echo "${IMPLEMENTOR_VERSION:-$IMPLEMENTOR}" | tr ' ' _)"); \
   true
